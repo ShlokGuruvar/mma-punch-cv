@@ -7,11 +7,10 @@ import numpy as np
 from ultralytics import YOLO
 import math
 
-
 class MMAFighterDetector:
     """Handles fighter detection and validation logic"""
     
-    def __init__(self, conf_thresh=0.5, kp_conf_thresh=0.5, required_ratio=0.7):
+    def __init__(self, conf_thresh=0.5, kp_conf_thresh=0.5, required_ratio=0.65):
         self.conf_thresh = conf_thresh
         self.kp_conf_thresh = kp_conf_thresh
         self.required_ratio = required_ratio
@@ -25,28 +24,28 @@ class MMAFighterDetector:
         self.LEFT_KNEE = 13; self.RIGHT_KNEE = 14
         self.LEFT_ANKLE = 15; self.RIGHT_ANKLE = 16
         
-        self.UPPER_BODY = [self.LEFT_SHOULDER, self.RIGHT_SHOULDER, 
-                          self.LEFT_ELBOW, self.RIGHT_ELBOW, 
+        self.UPPER_BODY = [self.LEFT_SHOULDER, self.RIGHT_SHOULDER,
+                          self.LEFT_ELBOW, self.RIGHT_ELBOW,
                           self.LEFT_WRIST, self.RIGHT_WRIST, self.NOSE]
-        self.LOWER_BODY = [self.LEFT_HIP, self.RIGHT_HIP, 
-                          self.LEFT_KNEE, self.RIGHT_KNEE, 
+        self.LOWER_BODY = [self.LEFT_HIP, self.RIGHT_HIP,
+                          self.LEFT_KNEE, self.RIGHT_KNEE,
                           self.LEFT_ANKLE, self.RIGHT_ANKLE]
-        self.CORE = [self.LEFT_SHOULDER, self.RIGHT_SHOULDER, 
+        self.CORE = [self.LEFT_SHOULDER, self.RIGHT_SHOULDER,
                     self.LEFT_HIP, self.RIGHT_HIP]
-
+    
     def compute_visibility_ratio(self, kpt_conf):
         """Compute ratio of visible keypoints"""
         conf = np.array(kpt_conf).reshape(-1)
         valid = (conf >= self.kp_conf_thresh).sum()
         total = conf.size if conf.size > 0 else 1
         return valid / total
-
+    
     def body_core_visible(self, kpt_conf):
         """Check if core body parts are visible"""
         conf = np.array(kpt_conf).reshape(-1)
         core_confs = conf[self.CORE]
         return (core_confs >= self.kp_conf_thresh).sum() >= 3
-
+    
     def bbox_in_roi(self, box_xyxy, roi_polygon):
         """Check if bounding box center is in ROI"""
         if roi_polygon is None:
@@ -55,9 +54,8 @@ class MMAFighterDetector:
         x1, y1, x2, y2 = box_xyxy
         center_x = (x1 + x2) / 2
         center_y = (y1 + y2) / 2
-        
         return cv2.pointPolygonTest(roi_polygon, (center_x, center_y), False) >= 0
-
+    
     def is_valid_fighter(self, kpt_xy, kpt_conf, box_xyxy, frame_w, frame_h, roi_polygon=None):
         """Enhanced fighter validation with MMA-specific checks"""
         # Basic visibility check
@@ -82,7 +80,6 @@ class MMAFighterDetector:
             return False, vis_ratio, "incomplete_body"
         
         return True, vis_ratio, "valid_fighter"
-
 
 class AttireAnalyzer:
     """Analyzes fighter attire for identification and referee exclusion"""
@@ -111,11 +108,9 @@ class AttireAnalyzer:
                 knee_y = int((pts[13][1] + pts[14][1]) / 2) if len(pts) > 14 else int(box_xyxy[3] - (box_xyxy[3] - box_xyxy[1]) * 0.2)
                 
                 x1, y1, x2, y2 = map(int, box_xyxy)
-                shorts_region = frame[max(0, hip_y):min(frame.shape[0], knee_y), 
+                shorts_region = frame[max(0, hip_y):min(frame.shape[0], knee_y),
                                     max(0, x1):min(frame.shape[1], x2)]
-
-                # print(shorts_region)
-
+                
                 if shorts_region.size > 0:
                     # Convert to HSV and get dominant color
                     hsv = cv2.cvtColor(shorts_region, cv2.COLOR_BGR2HSV)
@@ -135,35 +130,40 @@ class AttireAnalyzer:
                 
         except Exception as e:
             print(f"Color extraction error: {e}")
-            
+        
         return (0, 0)  # Default color signature
     
     def detect_clothing_coverage(self, frame, kpt_xy, kpt_conf, box_xyxy):
-        """Detect if person has full clothing (likely referee)"""
+        """Enhanced referee detection with stricter thresholds"""
         try:
             x1, y1, x2, y2 = map(int, box_xyxy)
             person_region = frame[y1:y2, x1:x2]
             
             if person_region.size == 0:
                 return False
-            
+
             # Convert to HSV for better skin detection
             hsv = cv2.cvtColor(person_region, cv2.COLOR_BGR2HSV)
             
-            # Skin color range in HSV
-            lower_skin = np.array([0, 20, 70])
-            upper_skin = np.array([20, 255, 255])
-            skin_mask = cv2.inRange(hsv, lower_skin, upper_skin)
+            # Enhanced skin color ranges
+            lower_skin1 = np.array([0, 20, 70])
+            upper_skin1 = np.array([20, 255, 255])
+            lower_skin2 = np.array([160, 20, 70])  # Additional range for different skin tones
+            upper_skin2 = np.array([180, 255, 255])
             
+            skin_mask1 = cv2.inRange(hsv, lower_skin1, upper_skin1)
+            skin_mask2 = cv2.inRange(hsv, lower_skin2, upper_skin2)
+            skin_mask = cv2.bitwise_or(skin_mask1, skin_mask2)
+
             # Calculate skin percentage
             skin_pixels = np.sum(skin_mask > 0)
             total_pixels = skin_mask.size
             skin_percentage = skin_pixels / total_pixels if total_pixels > 0 else 0
-            
-            # Referees typically have <20% skin showing (full clothes)
-            # Fighters have >40% skin showing (shorts only for men, rash guard for women)
-            return skin_percentage < 0.3  # Likely fully clothed (referee)
-            
+
+            # More conservative threshold for referee detection
+            # Referees typically have < 15% skin showing (stricter than original 30%)
+            return skin_percentage < 0.15
+
         except Exception as e:
             print(f"Clothing coverage error: {e}")
             return False
@@ -194,7 +194,6 @@ class AttireAnalyzer:
         
         return colors[-1]
 
-
 class FighterTracker:
     """Enhanced fighter tracking with exactly 2 fighters"""
     
@@ -205,9 +204,11 @@ class FighterTracker:
         self.player_mapping = {}  # track_id -> "Player 1" or "Player 2"
         self.assigned_players = set()  # Keep track of assigned player slots
         self.max_missed_frames = int(fps * 3)  # 3 seconds tolerance
+        self.player_color = {"Player 1": None, "Player 2": None}  # HSV tuples
+        self.color_owner = {}  # track_id -> player label
     
-    def update_track(self, track_id, current_frame, is_valid_fighter, color_signature):
-        """Update tracking information"""
+    def update_track(self, track_id, current_frame, is_valid_fighter, color_signature, is_referee=False):
+        """Update tracking information with referee handling"""
         if track_id not in self.track_info:
             self.track_info[track_id] = {
                 "first_frame": current_frame,
@@ -215,28 +216,36 @@ class FighterTracker:
                 "eligible": False,
                 "valid_count": 0,
                 "color_signature": color_signature,
-                "activity_score": 0
+                "activity_score": 0,
+                "is_referee": is_referee  # Track referee status
             }
         
         info = self.track_info[track_id]
         info["last_frame"] = current_frame
         info["color_signature"] = color_signature
         
-        if is_valid_fighter:
+        # Mark as referee if detected (permanent)
+        if is_referee:
+            info["is_referee"] = True
+            info["eligible"] = False  # Referees can never be eligible
+            return
+        
+        # Only update fighter stats if not a referee
+        if not info.get("is_referee", False) and is_valid_fighter:
             info["valid_count"] += 1
             info["activity_score"] += 1
-        
-        # Check eligibility (consistent detection over time)
-        elapsed_seconds = (current_frame - info["first_frame"]) / max(self.fps, 1)
-        if not info["eligible"] and elapsed_seconds >= self.min_detection_seconds and info["valid_count"] >= 10:
-            info["eligible"] = True
+            
+            # Check eligibility
+            elapsed_seconds = (current_frame - info["first_frame"]) / max(self.fps, 1)
+            if not info["eligible"] and elapsed_seconds >= self.min_detection_seconds and info["valid_count"] >= 10:
+                info["eligible"] = True
     
     def assign_player_labels(self):
         """Assign Player 1 and Player 2 labels to top 2 eligible tracks"""
         # Get eligible tracks sorted by activity
         eligible_tracks = [
-            (track_id, info) for track_id, info in self.track_info.items() 
-            if info["eligible"]
+            (track_id, info) for track_id, info in self.track_info.items()
+            if info["eligible"] and not info.get("is_referee", False)  # Exclude referees
         ]
         
         # Sort by activity score (most active fighters)
@@ -269,8 +278,9 @@ class FighterTracker:
         return self.player_mapping.get(track_id, None)
     
     def is_eligible_fighter(self, track_id):
-        """Check if track is eligible fighter"""
-        return self.track_info.get(track_id, {}).get("eligible", False)
+        """Enhanced check that excludes referees"""
+        info = self.track_info.get(track_id, {})
+        return info.get("eligible", False) and not info.get("is_referee", False)
     
     def cleanup_stale_tracks(self, current_frame):
         """Remove old tracks"""
@@ -287,7 +297,61 @@ class FighterTracker:
             del self.track_info[track_id]
         
         return len(to_delete)
-
+    
+    def _hue_dist(self, h1, h2):
+        """Compute circular distance between hues (0-179 range)"""
+        return min(abs(h1 - h2), 180 - abs(h1 - h2))
+    
+    def _color_dist(self, c1, c2, wH=1.0, wS=0.3):
+        """Compute weighted distance between HSV colors"""
+        h1, s1 = c1
+        h2, s2 = c2
+        dH = self._hue_dist(h1, h2)
+        dS = abs(s1 - s2)
+        return math.sqrt((wH * dH) ** 2 + (wS * dS) ** 2)
+    
+    def bind_player_by_color(self, track_id, stable_color, eligible, seed_thresh=20, match_thresh=12):
+        """Assign player labels based on shorts color"""
+        # Only assign if eligible and color is valid
+        if not eligible or stable_color == (0, 0):
+            if track_id in self.color_owner:
+                self.color_owner.pop(track_id)
+            return
+        
+        # Seed first anchor
+        if self.player_color["Player 1"] is None:
+            self.player_color["Player 1"] = stable_color
+            self.color_owner[track_id] = "Player 1"
+            return
+        
+        # Seed second anchor if distinct enough
+        if self.player_color["Player 2"] is None:
+            dist1 = self._color_dist(stable_color, self.player_color["Player 1"])
+            if dist1 >= seed_thresh:
+                self.player_color["Player 2"] = stable_color
+                self.color_owner[track_id] = "Player 2"
+            else:
+                # Too close to Player 1, assign to Player 1
+                self.color_owner[track_id] = "Player 1"
+            return
+        
+        # Both anchors exist, find nearest match
+        dist1 = self._color_dist(stable_color, self.player_color["Player 1"])
+        dist2 = self._color_dist(stable_color, self.player_color["Player 2"])
+        
+        # Assign to nearest player if within threshold
+        if dist1 <= match_thresh and dist1 <= dist2:
+            self.color_owner[track_id] = "Player 1"
+        elif dist2 <= match_thresh and dist2 <= dist1:
+            self.color_owner[track_id] = "Player 2"
+        else:
+            # No close match, remove assignment (stays pending)
+            if track_id in self.color_owner:
+                self.color_owner.pop(track_id)
+    
+    def get_color_label(self, track_id):
+        """Get color-based player label"""
+        return self.color_owner.get(track_id, None)
 
 class ROIManager:
     """Manages ring/cage region of interest"""
@@ -345,17 +409,16 @@ class ROIManager:
         """Get current ROI polygon"""
         return self.roi_polygon if self.roi_set else None
 
-
 class Visualizer:
     """Handles all drawing and visualization"""
     
     def __init__(self):
         self.colors = {
-            "Player 1": (0, 255, 0),      # Green
-            "Player 2": (255, 0, 0),      # Blue
-            "Pending": (0, 165, 255),      # Orange
-            "Referee": (0, 0, 255),       # Red
-            "Invalid": (128, 128, 128)     # Gray
+            "Player 1": (0, 255, 0),    # Green
+            "Player 2": (255, 0, 0),    # Blue
+            "Pending": (0, 165, 255),   # Orange
+            "Referee": (0, 0, 255),     # Red
+            "Invalid": (128, 128, 128)  # Gray
         }
     
     def draw_keypoints(self, frame, kpt_xy, kpt_conf, color, conf_thresh=0.5):
@@ -391,7 +454,7 @@ class Visualizer:
         
         # Draw label with visibility
         label_text = f"{label} ({visibility_ratio*100:.0f}%)"
-        cv2.putText(frame, label_text, (x1, y1-8), 
+        cv2.putText(frame, label_text, (x1, y1-8),
                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         
         # Draw keypoints
@@ -412,9 +475,8 @@ class Visualizer:
         ]
         
         for i, text in enumerate(stats_text):
-            cv2.putText(frame, text, (10, 30 + i*30), 
+            cv2.putText(frame, text, (10, 30 + i*30),
                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
-
 
 class MMAFighterPipeline:
     """Main pipeline coordinator"""
@@ -443,7 +505,7 @@ class MMAFighterPipeline:
             return self.roi_manager.set_roi_interactive(frame)
     
     def process_frame(self, frame, frame_count):
-        """Process single frame"""
+        """Process single frame with proper referee handling"""
         H, W = frame.shape[:2]
         
         # Run YOLO tracking
@@ -481,25 +543,34 @@ class MMAFighterPipeline:
                     kxy = kpt_xy[i]
                     kcf = kpt_conf[i]
                     
-                    # Validate fighter
-                    is_valid, vis_ratio, reason = self.detector.is_valid_fighter(
-                        kxy, kcf, box, W, H, self.roi_manager.get_roi()
-                    )
-                    
-                    # Analyze attire
+                    # ALWAYS extract color first (before any conditions)
                     color_sig = self.attire_analyzer.extract_shorts_color(frame, kxy, kcf, box)
+                    
+                    # Check for referee FIRST
                     is_clothed = self.attire_analyzer.detect_clothing_coverage(frame, kxy, kcf, box)
                     
-                    # Update attire history
-                    self.attire_analyzer.update_color_signature(track_id, color_sig)
-                    
-                    # Exclude referees (fully clothed)
                     if is_clothed:
+                        # Person is a referee - mark as invalid
                         is_valid = False
+                        vis_ratio = 0.0
                         reason = "referee_detected"
+                        # Don't update color signature for referees
+                    else:
+                        # Validate as potential fighter
+                        is_valid, vis_ratio, reason = self.detector.is_valid_fighter(
+                            kxy, kcf, box, W, H, self.roi_manager.get_roi()
+                        )
+                        # Update attire history only for non-referees
+                        self.attire_analyzer.update_color_signature(track_id, color_sig)
                     
-                    # Update tracker
-                    self.tracker.update_track(track_id, frame_count, is_valid, color_sig)
+                    # Update tracker with referee status
+                    self.tracker.update_track(track_id, frame_count, is_valid, color_sig, is_referee=is_clothed)
+                    
+                    # Color-based player binding only for valid fighters
+                    if not is_clothed:  # Only bind colors for non-referees
+                        stable_color = self.attire_analyzer.get_stable_color(track_id)
+                        self.tracker.bind_player_by_color(track_id, stable_color,
+                            is_valid and self.tracker.is_eligible_fighter(track_id))
                     
                     detections.append({
                         'track_id': track_id,
@@ -533,7 +604,8 @@ class MMAFighterPipeline:
             
             # Determine status and label
             if self.tracker.is_eligible_fighter(track_id):
-                player_label = self.tracker.get_player_label(track_id)
+                # Try color-based label first, fallback to activity-based
+                player_label = self.tracker.get_color_label(track_id) or self.tracker.get_player_label(track_id)
                 if player_label:
                     label = player_label
                     status = "fighter"
@@ -554,7 +626,7 @@ class MMAFighterPipeline:
             # Draw detection
             kxy, kcf = det['keypoints']
             self.visualizer.draw_detection(
-                vis_frame, det['box'], kxy, kcf, 
+                vis_frame, det['box'], kxy, kcf,
                 label, status, det['vis_ratio']
             )
         
@@ -566,12 +638,11 @@ class MMAFighterPipeline:
         
         # Draw stats
         self.visualizer.draw_stats(
-            vis_frame, frame_count, total_frames, avg_fps, 
+            vis_frame, frame_count, total_frames, avg_fps,
             fighter_count, self.tracker.track_info
         )
         
         return vis_frame
-
 
 def setup_video_writer(output_dir, W, H, fps=25):
     """Setup video writer with codec fallbacks"""
@@ -592,11 +663,11 @@ def setup_video_writer(output_dir, W, H, fps=25):
                 return writer, output_path
             else:
                 writer.release()
+                
         except Exception as e:
             print(f"✗ Error with {codec_name}: {e}")
     
     return None, None
-
 
 def main():
     parser = argparse.ArgumentParser(description="MMA Fighter Detection Pipeline")
@@ -636,6 +707,7 @@ def main():
     
     # Setup video writer
     writer = None
+    output_path = None
     if args.save_video:
         writer, output_path = setup_video_writer(args.save_dir, W, H, fps)
     
@@ -694,7 +766,6 @@ def main():
         print(f"\n✓ Processing complete!")
         print(f"✓ Frames processed: {frame_count}")
         print(f"✓ Final player assignments: {dict(pipeline.tracker.player_mapping)}")
-
 
 if __name__ == "__main__":
     main()
