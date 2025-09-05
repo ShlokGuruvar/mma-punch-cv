@@ -661,7 +661,7 @@ def main():
     parser = argparse.ArgumentParser(description="MMA Fighter Detection Pipeline")
     parser.add_argument('--model', type=str, default='yolo11n-pose.pt', help='YOLO model path')
     parser.add_argument('--source', type=str, default='fight_video.mp4', help='Video source')
-    parser.add_argument('--conf', type=float, default=0.6, help='Detection confidence')
+    parser.add_argument('--conf', type=float, default=0.1, help='Detection confidence')
     parser.add_argument('--show', action='store_true', help='Display video')
     parser.add_argument('--save_video', action='store_true', help='Save output video')
     parser.add_argument('--save_dir', type=str, default='mma_output', help='Output directory')
