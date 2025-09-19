@@ -46,8 +46,9 @@ class RobustPunchDetector:
             'nose': 0, 'left_eye': 1, 'right_eye': 2, 'left_ear': 3, 'right_ear': 4,
             'left_shoulder': 5, 'right_shoulder': 6, 'left_elbow': 7, 'right_elbow': 8,
             'left_wrist': 9, 'right_wrist': 10, 'left_hip': 11, 'right_hip': 12,
-            'left_knee': 13, 'right_knee': 14, 'left_ankle': 15, 'right_ankle': 16
-        }
+            'left_knee': 13, 'right_knee': 14, 'left_ankle': 15, 'right_ankle': 16}
+        
+
 
     def _initialize_punch_models(self):
         """Define biomechanical models for different punch types"""
@@ -89,30 +90,41 @@ class RobustPunchDetector:
                 'min_extension': 1.0
             }
         }
+    
 
     def update_pose(self, track_id, pose_data, confidence_data, frame_idx):
-        """Add pose data with proper filtering - FIXED"""
         try:
-            # Ensure pose_data is properly formatted as (17, 2)
             pose_array = np.array(pose_data)
-
-            # Handle different input formats
+            
+            # Handle different YOLO pose output formats
             if pose_array.ndim == 1:
                 if len(pose_array) == 34:  # Flattened x,y,x,y format
                     pose_array = pose_array.reshape(17, 2)
-                elif len(pose_array) == 17:  # Only x coordinates? Skip this frame
-                    logger.warning(f"Invalid pose data shape: {pose_array.shape}")
+                elif len(pose_array) == 51:  # Flattened x,y,conf format
+                    pose_array = pose_array.reshape(17, 3)[:, :2]  # Take only x,y
+                else:
+                    logger.warning(f"Invalid 1D pose data length: {len(pose_array)}")
                     return
-            elif pose_array.ndim == 2 and pose_array.shape[0] == 17 and pose_array.shape[1] >= 2:
-                # Take only x,y coordinates
-                pose_array = pose_array[:, :2]
+            elif pose_array.ndim == 2:
+                if pose_array.shape == (17, 2):  # Standard x,y format
+                    pass
+                elif pose_array.shape == (17, 3):  # x,y,confidence format
+                    pose_array = pose_array[:, :2]  # Take only x,y coordinates
+                else:
+                    logger.warning(f"Invalid 2D pose shape: {pose_array.shape}")
+                    return
             else:
-                logger.warning(f"Unexpected pose data shape: {pose_array.shape}")
+                logger.warning(f"Invalid pose dimensions: {pose_array.ndim}")
                 return
-
-            # Ensure confidence data matches
+                
+            # Validate final shape
+            if pose_array.shape != (17, 2):
+                logger.warning(f"Final pose shape invalid: {pose_array.shape}")
+                return
+                
+            # Handle confidence data
             if confidence_data is None:
-                confidence_data = np.ones(17) * 0.5  # Default confidence
+                confidence_data = np.ones(17) * 0.5
             else:
                 conf_array = np.array(confidence_data)
                 if len(conf_array) != 17:
@@ -137,6 +149,9 @@ class RobustPunchDetector:
 
         except Exception as e:
             logger.warning(f"Failed to update pose for track {track_id}: {e}")
+            return
+
+    
 
     def _filter_pose(self, track_id, pose_data, confidence_data):
         """Apply temporal filtering with confidence weighting - FIXED"""
@@ -170,6 +185,7 @@ class RobustPunchDetector:
             filtered[low_conf_mask] = prev_filtered[low_conf_mask]
 
         return filtered
+    
 
     def _update_baseline(self, track_id):
         """Learn fighter's baseline movement patterns - FIXED"""
@@ -332,11 +348,10 @@ class RobustPunchDetector:
         return np.array(accelerations)
 
     def _calculate_extension_sequence(self, poses, side):
-        """Calculate arm extension sequence"""
         if side == 'left':
             shoulder_idx, elbow_idx, wrist_idx = (
                 self.keypoint_indices['left_shoulder'],
-                self.keypoint_indices['left_elbow'],
+                self.keypoint_indices['left_elbow'], 
                 self.keypoint_indices['left_wrist']
             )
         else:
@@ -345,28 +360,43 @@ class RobustPunchDetector:
                 self.keypoint_indices['right_elbow'],
                 self.keypoint_indices['right_wrist']
             )
-
+        
         extensions = []
         for pose in poses:
             try:
+                # Validate indices exist
+                if (shoulder_idx >= len(pose) or elbow_idx >= len(pose) or 
+                    wrist_idx >= len(pose)):
+                    extensions.append(0)
+                    continue
+                    
                 shoulder = pose[shoulder_idx]
                 elbow = pose[elbow_idx]
                 wrist = pose[wrist_idx]
-
-                # Extension ratio: shoulder-wrist distance / upper arm length
+                
+                # Check for valid coordinates (not zero/NaN)
+                if (np.any(np.isnan([shoulder, elbow, wrist])) or
+                    np.allclose([shoulder, elbow, wrist], 0)):
+                    extensions.append(0)
+                    continue
+                
                 shoulder_wrist_dist = np.linalg.norm(shoulder - wrist)
                 shoulder_elbow_dist = np.linalg.norm(shoulder - elbow)
-
-                if shoulder_elbow_dist > 0:
+                
+                # Safe division with minimum threshold
+                if shoulder_elbow_dist > 1e-6:  # Avoid division by zero
                     extension = shoulder_wrist_dist / shoulder_elbow_dist
                 else:
-                    extension = 0
-
+                    extension = 0  # Default when upper arm length is too small
+                    
                 extensions.append(extension)
-            except Exception:
+                
+            except Exception as e:
+                logger.debug(f"Extension calculation failed: {e}")
                 extensions.append(0)
-
+                
         return np.array(extensions)
+
 
     def _calculate_elbow_angles(self, shoulders, elbows, wrists):
         """Calculate elbow angle sequence"""
@@ -694,7 +724,7 @@ class EnhancedFighterTracker:
         # Use Euclidean distance between detection and predicted position
         det_center = self._get_detection_center(detection)
         trk_center = tracker.get_predicted_center()
-        distance = np.linalg.norm(det_center - trk_center)
+        distance = float(np.linalg.norm(det_center - trk_center))
 
         # Add IoU cost if available
         try:

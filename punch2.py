@@ -30,7 +30,7 @@ class RobustPunchDetector:
         # Punch counting
         self.punch_counts = defaultdict(lambda: {"jab": 0, "hook": 0, "uppercut": 0, "cross": 0, "total": 0})
         self.last_punch_frame = defaultdict(int)
-        self.punch_cooldown = fps * 0.8  # 0.8 second cooldown
+        self.punch_cooldown = fps * 0.5  # 0.8 second cooldown
         
         # Biomechanical parameters
         self.punch_models = self._initialize_punch_models()
@@ -98,8 +98,8 @@ class RobustPunchDetector:
             
             # Handle different input formats
             if pose_array.ndim == 1:
-                if len(pose_array) == 34:  # Flattened x,y,x,y format
-                    pose_array = pose_array.reshape(17, 2)
+                if len(pose_array) == 34:  # Flattened x,y,x,y format                                              #try to make the format constant and
+                    pose_array = pose_array.reshape(17, 2)                                                         #re-process for any change
                 elif len(pose_array) == 17:  # Only x coordinates? Skip this frame
                     logger.warning(f"Invalid pose data shape: {pose_array.shape}")
                     return
@@ -112,11 +112,14 @@ class RobustPunchDetector:
             
             # Ensure confidence data matches
             if confidence_data is None:
-                confidence_data = np.ones(17) * 0.5  # Default confidence
-            else:
+                confidence_data = np.ones(17) * 0.5
+                logger.info(f"Confidence data not found: {confidence_data}")  # Default confidence                                            #break the code here and 
+            else:                                                                                                    #record the frame to re process
                 conf_array = np.array(confidence_data)
                 if len(conf_array) != 17:
                     confidence_data = np.ones(17) * 0.5
+                    logger.info(f"Confidence data was of not: {confidence_data}")
+            
             
             # Apply confidence-based filtering
             filtered_pose = self._filter_pose(track_id, pose_array, confidence_data)
@@ -124,7 +127,7 @@ class RobustPunchDetector:
             self.pose_sequences[track_id].append({
                 'pose': pose_array,
                 'filtered': filtered_pose,
-                'confidence': np.array(confidence_data),
+                'confidence': confidence_data,
                 'frame': frame_idx,
                 'timestamp': frame_idx / self.fps
             })
@@ -138,9 +141,8 @@ class RobustPunchDetector:
         except Exception as e:
             logger.warning(f"Failed to update pose for track {track_id}: {e}")
     
-    def _filter_pose(self, track_id, pose_data, confidence_data):
+    def _filter_pose(self, track_id, pose_array, confidence_data):
         """Apply temporal filtering with confidence weighting - FIXED"""
-        pose_array = np.array(pose_data)
         conf_array = np.array(confidence_data)
         
         # Ensure pose_array is (17, 2)
@@ -161,13 +163,14 @@ class RobustPunchDetector:
             return pose_array
         
         # Exponential moving average with confidence weighting
-        alpha = np.clip(conf_array.reshape(-1, 1), 0.3, 0.9)  # Reshape for broadcasting
+        alpha = conf_array.reshape(-1, 1) # Reshape for broadcasting
         filtered = alpha * pose_array + (1 - alpha) * prev_filtered
         
         # Additional smoothing for low-confidence keypoints
         low_conf_mask = conf_array < 0.5
         if np.any(low_conf_mask):
             filtered[low_conf_mask] = prev_filtered[low_conf_mask]
+            logger.info(f"Unexpected low_conf_mask for conf < 0.5: {filtered[low_conf_mask]}")
         
         return filtered
     
@@ -529,21 +532,21 @@ class PunchValidator:
     def validate(self, punch_candidate, track_id, poses):
         """Multi-stage validation"""
         
-        # 1. Confidence threshold
-        if punch_candidate['confidence'] < 0.75:
-            return False
+        # # 1. Confidence threshold
+        # if punch_candidate['confidence'] < 0.1:
+        #     return False
         
-        # 2. Movement magnitude check
-        if not self._validate_movement_magnitude(punch_candidate):
-            return False
+        # # 2. Movement magnitude check
+        # if not self._validate_movement_magnitude(punch_candidate):
+        #     return False
         
-        # 3. Direction consistency check
-        if not self._validate_direction_consistency(punch_candidate):
-            return False
+        # # 3. Direction consistency check
+        # if not self._validate_direction_consistency(punch_candidate):
+        #     return False
         
-        # 4. Biomechanical plausibility
-        if not self._validate_biomechanics(punch_candidate):
-            return False
+        # # 4. Biomechanical plausibility
+        # if not self._validate_biomechanics(punch_candidate):
+        #     return False
         
         return True
     
