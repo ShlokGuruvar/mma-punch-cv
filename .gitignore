@@ -15,13 +15,10 @@ action_output
 runs
 enhanced_output
 thai boxing object detection.v3-all_no_resize.yolov11
-yolo11n.pt
-yolo11x.pt
-yolo12n.pt
+*.pt
 .vscode/settings.json
 desc.txt
-WCK Muaythai Promotional Video - Final Version (3).mp4
-WCK_promo_080824_FINAL (1).mp4
+*.mp4
 KING OF THE STREETS_ MATADOR ──  BOJAN  ŽELVA  KOSEDNAR  VS ABNER  SKULLMAN  LLOVERAS.mp4
 *.pyc
-main/yolo11m-pose.pt
+
