@@ -76,7 +76,7 @@ class AttireAnalyzer:
             skin_percentage = skin_pixels / total_pixels if total_pixels > 0 else 0
             
             # Referees typically have < 15% skin showing
-            return skin_percentage < 0.10
+            return skin_percentage < 0.15
             
         except Exception as e:
             print(f"Clothing coverage error: {e}")

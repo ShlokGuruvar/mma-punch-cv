@@ -24,6 +24,7 @@ import logging
 #modules
 from robustPunchDetector import RobustPunchDetector
 from MMAFighterDetector import MMAFighterDetector
+# from MMAFighterDetector2 import MMAFighterDetector
 from AttireAnalyzer import AttireAnalyzer
 
 
@@ -212,83 +213,82 @@ class ProfessionalVisualizer:
         return y + title_height + 10
     
     def draw_professional_stats_panel(self, frame, track_id, player_label, punch_stats, x, y):
-        """Draw comprehensive fighter statistics panel - FULL TEXT VERSION"""
-        panel_width = 350  # Wider panel
-        panel_height = 240  # Taller panel
-        
+        """Draw comprehensive fighter statistics panel"""
+        panel_width = 320  # Increased width for full text
+        panel_height = 220
         # Draw panel background
         content_y = self.draw_professional_panel(frame, x, y, panel_width, panel_height, player_label)
-        
         # Fighter stats section
         stats_y = content_y
         line_height = 18
-        
         # Total punches (prominent)
         total_text = f"Total: {punch_stats.get('total', 0)}"
-        cv2.putText(frame, total_text, (x + 15, stats_y), 
+        cv2.putText(frame, total_text, (x + 15, stats_y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.professional_colors["text_primary"], 2)
-        stats_y += line_height + 8
-        
+        stats_y += line_height + 5
         # PPM metrics
         ppm_10s = punch_stats.get('ppm_10s', 0.0)
         ppm_overall = punch_stats.get('ppm_overall', 0.0)
         ppm_text = f"PPM: {ppm_10s} (10s) | {ppm_overall} (overall)"
-        cv2.putText(frame, ppm_text, (x + 15, stats_y), 
+        cv2.putText(frame, ppm_text, (x + 15, stats_y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, self.professional_colors["text_secondary"], 1)
-        stats_y += line_height + 3
-        
+        stats_y += line_height
         # Combo count
         combo_count = punch_stats.get('combo_count', 0)
         if combo_count > 1:
             combo_text = f"Combo: {combo_count}x"
-            cv2.putText(frame, combo_text, (x + 15, stats_y), 
+            cv2.putText(frame, combo_text, (x + 15, stats_y),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.strike_config['jab']['color'], 2)
-            stats_y += line_height + 3
-        
-        # Punch type breakdown - LIST FORMAT instead of grid
-        stats_y += 5
+            stats_y += line_height
+        # Punch type breakdown with rectangles instead of circles
+        stats_y += 10
         punch_types = [
             ('jab', 'JAB'), ('cross', 'CROSS'), ('hook', 'HOOK'),
             ('uppercut', 'UPPERCUT'), ('left', 'LEFT'), ('right', 'RIGHT')
         ]
-        
-        # Draw as vertical list with colored bars
+        # Use 2 rows with 3 columns for better spacing
+        row_height = 22
+        col_width = 95  # Increased for full text
         for i, (punch_type, label) in enumerate(punch_types):
             count = punch_stats.get(punch_type, 0)
             color = self.strike_config.get(punch_type, {}).get('color', (255, 255, 255))
-            
-            item_y = stats_y + (i * 18)
-            
-            # Colored indicator bar
-            cv2.rectangle(frame, (x + 15, item_y - 8), (x + 25, item_y + 2), color, -1)
-            
-            # Label text
-            cv2.putText(frame, label, (x + 30, item_y), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, self.professional_colors["text_primary"], 1)
-            
-            # Count (right aligned)
-            count_text = f"{count:2d}"
-            cv2.putText(frame, count_text, (x + panel_width - 50, item_y), 
+            row = i // 3
+            col = i % 3
+            badge_x = x + 15 + (col * col_width)
+            badge_y = stats_y + (row * row_height)
+            # Draw colored rectangle badge instead of circle
+            badge_width = 55  # Width for full text
+            badge_height = 16
+            # Background rectangle
+            cv2.rectangle(frame, (badge_x, badge_y - badge_height + 2),
+                        (badge_x + badge_width, badge_y + 2), color, -1)
+            # Text label (centered in rectangle)
+            text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0]
+            text_x = badge_x + (badge_width - text_size[0]) // 2
+            text_y = badge_y - 2
+            cv2.putText(frame, label, (text_x, text_y),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 0, 0), 1)
+            # Count text (to the right of rectangle)
+            cv2.putText(frame, f"{count:2d}", (badge_x + badge_width + 5, badge_y),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
-        
-        # Activity sparkline
-        sparkline_y = stats_y + (len(punch_types) * 18) + 10
-        self.draw_activity_sparkline(frame, track_id, punch_stats, 
-                                x + 15, sparkline_y, panel_width - 30, 20)
-        
+        # Activity sparkline (adjust position for new layout)
+        sparkline_y = stats_y + 55
+        self.draw_activity_sparkline(frame, track_id, punch_stats,
+                                x + 15, sparkline_y, panel_width - 30, 25)
         # Last punch info
         last_punch_time = punch_stats.get('last_punch_time', 0)
         if last_punch_time > 0:
             time_ago = time.time() - last_punch_time
             if time_ago < 10:
                 last_text = f"Last: {time_ago:.1f}s ago"
-                cv2.putText(frame, last_text, (x + 15, sparkline_y + 35), 
+                cv2.putText(frame, last_text, (x + 15, sparkline_y + 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, self.professional_colors["text_secondary"], 1)
-
+ 
     
     def draw_activity_sparkline(self, frame, track_id, punch_stats, x, y, width, height):
         """Draw activity sparkline showing recent punch activity - COMPLETELY FIXED VERSION"""
         # Always draw background first
+        cv2.rectangle(frame, (x, y), (x + width, y + height), (0, 0, 0), -1)  # Changed to black fill
         cv2.rectangle(frame, (x, y), (x + width, y + height), (40, 40, 40), 1)
         
         try:
@@ -494,7 +494,7 @@ class MMAFighterPipeline:
         self.last_time = time.time()
         
         # Initialize punch detector
-        self.punch_detector = RobustPunchDetector(fps=25)
+        self.punch_detector = RobustPunchDetector(fps=30)
 
     def setup_roi(self, frame, auto_detect=True):
         """Setup region of interest"""
@@ -616,8 +616,8 @@ class MMAFighterPipeline:
         fighter_count = 0
         
         # Draw ROI
-        if self.roi_manager.get_roi() is not None:
-            cv2.polylines(vis_frame, [self.roi_manager.get_roi()], True, (255, 255, 0), 2)
+        # if self.roi_manager.get_roi() is not None:
+        #     cv2.polylines(vis_frame, [self.roi_manager.get_roi()], True, (255, 255, 0), 2)
         
         # Track player positions for side panels
         player_panels = {}
@@ -662,12 +662,46 @@ class MMAFighterPipeline:
         if "Player 1" in player_panels:
             track_id, punch_stats = player_panels["Player 1"]
             self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 1", punch_stats, 20, 100)
+        else:
+            # Empty stats for Player 1
+            track_id = None
+            punch_stats = {
+                'total': 0,
+                'ppm_10s': 0.0,
+                'ppm_overall': 0.0,
+                'combo_count': 0,
+                'jab': 0,
+                'cross': 0,
+                'hook': 0,
+                'uppercut': 0,
+                'left': 0,
+                'right': 0
+            }
+            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 1", punch_stats, 20, 100)
         
         if "Player 2" in player_panels:
             track_id, punch_stats = player_panels["Player 2"]
             panel_x = vis_frame.shape[1] - 300
             self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, panel_x, 100)
+        else:
+            # Empty stats for Player 1
+            track_id = None
+            punch_stats = {
+                'total': 0,
+                'ppm_10s': 0.0,
+                'ppm_overall': 0.0,
+                'combo_count': 0,
+                'jab': 0,
+                'cross': 0,
+                'hook': 0,
+                'uppercut': 0,
+                'left': 0,
+                'right': 0
+            }
+            panel_x = vis_frame.shape[1] - 300
+            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, panel_x, 100)
         
+
         # Draw professional HUD
         self.visualizer.draw_professional_hud(vis_frame, frame_count, total_frames, avg_fps, fighter_count)
         
@@ -701,7 +735,7 @@ def main():
     parser = argparse.ArgumentParser(description="Professional MMA Fighter Detection with Enhanced Visualization")
     parser.add_argument('--model', type=str, default='yolo11n-pose.pt', help='YOLO model path')
     parser.add_argument('--source', type=str, default='fight_video.mp4', help='Video source')
-    parser.add_argument('--conf', type=float, default=0.25, help='Detection confidence')
+    parser.add_argument('--conf', type=float, default=0.2, help='Detection confidence')
     parser.add_argument('--show', action='store_true', help='Display video')
     parser.add_argument('--save_video', action='store_true', help='Save output video')
     parser.add_argument('--save_dir', type=str, default='mma_output', help='Output directory')
