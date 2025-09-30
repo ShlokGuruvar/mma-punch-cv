@@ -682,7 +682,7 @@ class MMAFighterPipeline:
         if "Player 2" in player_panels:
             track_id, punch_stats = player_panels["Player 2"]
             panel_x = vis_frame.shape[1] - 300
-            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, panel_x, 100)
+            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, 20, 400)
         else:
             # Empty stats for Player 1
             track_id = None
@@ -699,7 +699,7 @@ class MMAFighterPipeline:
                 'right': 0
             }
             panel_x = vis_frame.shape[1] - 300
-            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, panel_x, 100)
+            self.visualizer.draw_professional_stats_panel(vis_frame, track_id, "Player 2", punch_stats, 20, 400)
         
 
         # Draw professional HUD
