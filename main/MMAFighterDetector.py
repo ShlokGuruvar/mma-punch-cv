@@ -54,19 +54,19 @@ class MMAFighterDetector:
 
         # Basic visibility check
         vis_ratio = self.compute_visibility_ratio(keyPointConfidence)
-        # if vis_ratio < self.required_ratio:
-        #     return False, vis_ratio, "low_keypoint_ratio(less than 65% of player's body visible)"
+        if vis_ratio < self.required_ratio:
+            return False, vis_ratio, "low_keypoint_ratio(less than 65% of player's body visible)"
         
         # Core visibility check
-        # if not self.body_core_visible(keyPointConfidence):
-        #     return False, vis_ratio, "core_not_visible(LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP)"
+        if not self.body_core_visible(keyPointConfidence):
+            return False, vis_ratio, "core_not_visible(LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP)"
         
         # Upper/lower body completeness
         conf = np.array(keyPointConfidence).reshape(-1)
         upper_ok = (conf[self.UPPER_BODY] >= self.kp_conf_thresh).sum() > 2
         lower_ok = (conf[self.LOWER_BODY] >= self.kp_conf_thresh).sum() > 2
         
-        # if not (upper_ok and lower_ok):
-        #     return False, vis_ratio, "incomplete_body(50% upper and 50% lower)"
+        if not (upper_ok and lower_ok):
+            return False, vis_ratio, "incomplete_body(50% upper and 50% lower)"
         
         return True, vis_ratio, "valid_fighter"
