@@ -392,9 +392,9 @@ class RobustPunchDetector:
         all_keys = set(self.pose_sequences.keys()) | set(self.punch_counts.keys())
         inactive_tracks = all_keys - set(active_track_ids)
         
-        for track_id in inactive_tracks:
-            for attr in ['pose_sequences', 'filtered_poses', 'punch_counts', 
-                        'last_punch_frame', 'fighter_baselines', 'punch_timestamps', 
-                        'punch_types', 'last_punch_time', 'combo_count']:
-                if hasattr(self, attr) and track_id in getattr(self, attr):
-                    del getattr(self, attr)[track_id]
+        # for track_id in inactive_tracks:
+        #     for attr in ['pose_sequences', 'filtered_poses', 'punch_counts', 
+        #                 'last_punch_frame', 'fighter_baselines', 'punch_timestamps', 
+        #                 'punch_types', 'last_punch_time', 'combo_count']:
+        #         if hasattr(self, attr) and track_id in getattr(self, attr):
+        #             del getattr(self, attr)[track_id]

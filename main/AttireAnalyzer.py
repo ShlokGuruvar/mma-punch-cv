@@ -20,8 +20,8 @@ class AttireAnalyzer:
             right_knee_conf = conf[14] if len(conf) > 14 else 0
             
             # If we have good hip/knee points, use them
-            if (left_hip_conf > 0.5 and left_knee_conf > 0.5) or \
-               (right_hip_conf > 0.5 and right_knee_conf > 0.5):
+            if (left_hip_conf > 0.2 and left_knee_conf > 0.2) or \
+               (right_hip_conf > 0.2 and right_knee_conf > 0.2):
                 
                 hip_y = int((pts[11][1] + pts[12][1]) / 2) if len(pts) > 12 else int(box_xyxy[1] + (box_xyxy[3] - box_xyxy[1]) * 0.6)
                 knee_y = int((pts[13][1] + pts[14][1]) / 2) if len(pts) > 14 else int(box_xyxy[3] - (box_xyxy[3] - box_xyxy[1]) * 0.2)
@@ -76,7 +76,7 @@ class AttireAnalyzer:
             skin_percentage = skin_pixels / total_pixels if total_pixels > 0 else 0
             
             # Referees typically have < 15% skin showing
-            return skin_percentage < 0.15
+            return skin_percentage < 0.10
             
         except Exception as e:
             print(f"Clothing coverage error: {e}")
@@ -88,7 +88,7 @@ class AttireAnalyzer:
             self.color_history[track_id] = []
         self.color_history[track_id].append(color_signature)
         
-        if len(self.color_history[track_id]) > 10:
+        if len(self.color_history[track_id]) > 2:
             self.color_history[track_id].pop(0)
 
     def get_stable_color(self, track_id):

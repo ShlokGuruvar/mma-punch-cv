@@ -359,7 +359,7 @@ class ProfessionalVisualizer:
             cv2.putText(frame, "Error", (x + 5, y + height//2 + 5), 
                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 0, 255), 1)
     
-    def draw_minimal_detection(self, frame, box_xyxy, kpt_xy, kpt_conf, player_label, 
+    def draw_minimal_detection(self, frame, box_xyxy, kpt_xy, kpt_conf, player_label, track_id,
                              punch_stats=None, combo_count=0):
         """Draw minimal on-frame detection with clean styling"""
         x1, y1, x2, y2 = map(int, box_xyxy)
@@ -376,7 +376,7 @@ class ProfessionalVisualizer:
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
         
         # Minimal label
-        label_text = player_label if player_label else "Fighter"
+        label_text = f"{track_id} {player_label if player_label else "Fighter"}"
         cv2.putText(frame, label_text, (x1, y1 - 8),
                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         
@@ -515,7 +515,7 @@ class MMAFighterPipeline:
                 classes=[0],
                 verbose=False,
                 persist=True,
-                tracker='bytetrack.yaml'
+                tracker='botsort.yaml'
             )
         except Exception as e:
             print(f"Tracking error: {e}")
@@ -638,7 +638,7 @@ class MMAFighterPipeline:
                 color = self.visualizer.professional_colors["accent_blue"] if player_label == "Player 1" else self.visualizer.professional_colors["accent_red"]
                 
                 # Draw minimal detection
-                self.visualizer.draw_minimal_detection(vis_frame, box, kxy, kcf, player_label)
+                self.visualizer.draw_minimal_detection(vis_frame, box, kxy, kcf, player_label, track_id)
                 
                 # Store for side panel
                 punch_stats = self.punch_detector.get_punch_stats(track_id)

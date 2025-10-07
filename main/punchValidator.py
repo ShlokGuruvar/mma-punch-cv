@@ -9,7 +9,7 @@ class PunchValidator:
 
     def validate(self, punch_candidate, track_id, poses):
         """Multi-stage validation"""
-        if punch_candidate['confidence'] < 0.6:
+        if punch_candidate['confidence'] < 0.45:
             return False
         if not self._validate_movement_magnitude(punch_candidate):
             return False
